@@ -1,0 +1,1155 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>올라가냥 수익화 재설계 리포트</title>
+<meta name="description" content="모바일 F2P 게임 디자인 바이블의 설계원칙과 점검사항으로 올라가냥의 코드를 감사하고, 매출 0원에서 벗어나기 위한 구조를 재설계한다.">
+<meta property="og:title" content="올라가냥은 왜 아직 1원도 벌지 못했는가">
+<meta property="og:description" content="F2P 디자인 바이블 49장의 설계원칙으로 감사한 올라가냥의 구조적 진단과 수익화 재설계.">
+<meta property="og:type" content="article">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Monetization Redesign Report</p>
+    <h1>올라가냥은 왜 아직 1원도 벌지 못했는가</h1>
+    <p class="lede">
+      『모바일 F2P 게임 디자인 바이블』 49장의 설계원칙과 적용 체크리스트로
+      <strong>올라가냥(Orunyang)</strong>의 코드를 한 줄씩 감사하고, 수익화 가능한 구조로 재설계한 기록.
+    </p>
+    <div class="meta-row">
+      <span>감사 대상 <code>main @ 08c048e</code></span>
+      <span>index.html 7,134행</span>
+      <span>바이블 원칙 116개 추출</span>
+      <span>설계안 72건 → 채택 46 / 탈락 26</span>
+      <span>2026-08-13</span>
+    </div>
+  </div>
+</header>
+
+<nav class="toc">
+  <div class="wrap">
+    <a href="#summary">요약</a>
+    <a href="#diagnosis">진단</a>
+    <a href="#decisions">중심 결정</a>
+    <a href="#redesign">재설계</a>
+    <a href="#screens">새 화면</a>
+    <a href="#roadmap">로드맵</a>
+    <a href="#model">수치 모델</a>
+    <a href="#risk">리스크</a>
+    <a href="#appendix">부록</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+<!-- ================= 요약 ================= -->
+<section id="summary">
+  <h2><span class="num">0</span>요약</h2>
+
+  <div class="call call-key">
+    <p class="t">한 문장 진단</p>
+    <p>올라가냥의 매출이 0인 이유는 광고 유닛이 안 붙어서가 아니라,
+    <strong>① 팔 자리가 없고</strong>(세션의 사실상 0%만 결정 지점에 도달)
+    <strong>② 살 이유가 없고</strong>(판이 끝나면 남는 것이 아무것도 열지 않음)
+    <strong>③ 도착시킬 수도 셀 수도 없기 때문</strong>이다(첫 방문 41MB, 애널리틱스 0줄).</p>
+  </div>
+
+  <p>
+    세 번째가 앞의 둘의 판정을 봉쇄한다. 그래서 실행 순서는
+    <strong>배송 → 계측 → 결정 지점 → 살 것 → 결제</strong>다.
+    이 순서를 뒤집으면 첫 4주의 모든 숫자가 "41MB를 두 번 받은 사람들의 숫자"가 되어
+    게임이 억울하게 사형선고를 받는다.
+  </p>
+
+  <div class="cards">
+    <div class="card warn"><p class="k">현재 코드상 수익 경로</p><p class="v">0개</p><p class="s">광고·IAP·상점·구독·굿즈 전부 히트 0건</p></div>
+    <div class="card warn"><p class="k">현재 방문자당 순이익</p><p class="v">−₩8.6</p><p class="s">DAU가 늘수록 손실이 비례해 커진다</p></div>
+    <div class="card good"><p class="k">재설계 후 (DAU 3,000)</p><p class="v">₩226만</p><p class="s">월 순이익 추정 · 가정은 §6</p></div>
+    <div class="card"><p class="k">총 공수</p><p class="v">118.8<span style="font-size:15px">사람-일</span></p><p class="s">28주 ≈ 6.5개월 · 1인 기준</p></div>
+  </div>
+
+  <h3>이 리포트가 내린 되돌릴 수 없는 결정 5개</h3>
+
+  <ol class="steps">
+    <li>
+      <h4>판이 끝난 뒤 남는 것은 <strong>"내 고양이 방에 놓인 물건"</strong> 하나뿐이다</h4>
+      <p>축은 <strong>공간(캣룸 꾸미기)</strong> 하나. 도감·마을 건설·칭호·리듬 보드는 전부 기각했다.
+      이미 저장되는 3개 상태(최고층·간식·존 비트마스크)는 버리지 않고 <strong>칭호 / 구매력 / 해금 조건</strong>으로 재배선한다.</p>
+    </li>
+    <li>
+      <h4>이 게임이 파는 것은 <strong>"내 고양이가 세상에 놓이는 자리"</strong> 하나다</h4>
+      <p>능력·시간·재화·확률은 팔지 않는다. 현금이 사는 것은 <strong>확정 코스메틱 팩</strong>과 <strong>입주권</strong> 둘뿐이다.
+      <em>더 높이 오르는 능력을 절대 팔지 않는다</em>가 규칙 A다.</p>
+    </li>
+    <li>
+      <h4>플레이는 영원히 무제한·무판돈이다</h4>
+      <p>에너지·하트·참가비·전면광고·고정배너를 전부 기각했다.
+      대신 종료 압력을 "쫓아내기"가 아니라 <strong>"배웅하기" 4중</strong>으로 만든다.</p>
+    </li>
+    <li>
+      <h4>첫 1원은 광고도 상점도 아닌 <strong>수동 입주권</strong>에서 나온다</h4>
+      <p>파이프라인이 이미 전부 구현돼 있다. CTA 1개 + 외부 마켓 결제 링크 + 전달 템플릿, 합쳐 <strong>1.5 사람-일</strong>.
+      원가 ₩882짜리를 ₩9,900에 판다. <strong>손익분기 1건.</strong></p>
+    </li>
+    <li>
+      <h4>배송이 콘텐츠보다 먼저다</h4>
+      <p>지금은 광고 ARPDAU ₩12.25 vs CDN 원가 ₩12.60 — <strong>어느 DAU에서도 광고가 흑자가 아니다.</strong>
+      페이로드를 41MB → 5MB로 줄이면 순마진이 <strong>68배</strong>로 뒤집힌다.
+      에셋 다이어트는 UX 과제가 아니라 이 계획 최고 ROI의 수익화 과제다.</p>
+    </li>
+  </ol>
+
+  <div class="call call-warn">
+    <p class="t">계획보다 먼저 — 오늘 이 저장소는 배포가 불가능하다</p>
+    <p><code>node scripts/audit-public.mjs</code>가 실제로 실패한다. 직접 확인했다.</p>
+    <blockquote><p><code>index.html: forbidden text pattern /assets\/stair/i</code><br>
+    <code>index.html: forbidden text pattern /staircase_/i</code><br>
+    <code>index.html: forbidden text pattern /catPhotoInput|openInviteBtn|overInviteBtn/i</code></p></blockquote>
+    <p>레벨디자인 패스1에서 추가한 <code>staircase_gold</code>·<code>staircase_cliff</code>·<code>mark_zigzag</code>가
+    IP 안전 리네이밍 규칙의 금지 패턴에 걸리는데, <code>build-public.mjs</code>는 이 3종을 리네임 복사하지 않는다.
+    <code>prepublish:public</code>이 실패하니 <code>deploy:vercel</code>도 중단된다.
+    <strong>공수 0.3일. 이걸 고치기 전에는 이 리포트의 46개 제안 중 무엇도 프로덕션에 나가지 못한다.</strong></p>
+  </div>
+</section>
+
+<!-- ================= 진단 ================= -->
+<section id="diagnosis">
+  <h2><span class="num">1</span>진단 — 바이블 체크리스트로 코드를 채점하다</h2>
+
+  <p>
+    이 진단은 문서를 읽고 쓴 것이 아니다. <code>index.html</code> 7,134행, <code>api/</code> 서버리스 함수,
+    <code>lib/</code>, <code>scripts/build-public.mjs</code>, 그리고 실제 배포본 <code>dist/index.html</code>을
+    직접 읽고, 게임의 계단 생성기와 픽업 로직을 Node로 1:1 재현해 몬테카를로로 돌린 결과다.
+    모든 주장에는 <code>파일:행</code> 근거가 있다.
+  </p>
+
+  <h3>1-1. ACTION은 상용급, PROGRESS는 비어 있다</h3>
+
+  <p>
+    바이블 3장은 코어 루프를 <strong>ACTION · REWARD · PROGRESS</strong> 세 칸으로 적으라고 말한다.
+    셋 중 하나라도 비면 루프가 아니라 직선이 된다. 그리고 PROGRESS 칸은
+    "무엇이 저장되는가"가 아니라 <strong>"그 저장된 상태가 무엇을 열어 주는가"</strong>로 적을 수 있어야 채워진 것으로 친다.
+  </p>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>칸</th><th>올라가냥의 실제 구현</th><th class="num">판정</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>ACTION</strong></td>
+        <td>2버튼 방향 예측 탭. 오답은 즉사가 아니라 낙하이고, 낙하 중 좌우 스티어링으로 복귀할 수 있다.
+            그 위에 <em>신규 입력 없이</em> 스킬 천장을 3단으로 올려두었다 — 내려가기, 로켓 퍼펙트 착지 타이밍 탭, 등간격 리듬 페이스.
+            탭 1회당 시각·청각·촉각·시스템 4중 피드백.</td>
+        <td class="num"><span class="b b-ok">10 / 10</span></td>
+      </tr>
+      <tr>
+        <td><strong>REWARD</strong></td>
+        <td>런 내부는 촘촘하다. 픽업·프롭·에스코트·존 마일스톤·100층 스탬프·9단 콤보 칭찬·퍼펙트 페이스·클러치 탈출·퍼펙트 착지·신기록 통과.
+            런당 이벤트 20~40회. <strong>그런데 런이 끝나면 이 전부가 "간식" 숫자 하나로 붕괴한다.</strong></td>
+        <td class="num"><span class="b b-part">6 / 10</span></td>
+      </tr>
+      <tr>
+        <td><strong>PROGRESS</strong></td>
+        <td>영속 상태는 세 개뿐이다 — 캐릭터별 최고층, 간식 누적액, 존 도트 5개 비트마스크.
+            <strong>그리고 그중 어떤 것도 무언가를 열지 않는다.</strong> 해금·레벨·컬렉션·데코·시즌은 코드에 0건.</td>
+        <td class="num"><span class="b b-miss">2 / 10</span></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="call call-key">
+    <p class="t">진단 1</p>
+    <p>올라가냥은 Core Loop가 아니라 <strong>아케이드 점수판</strong>이다.
+    localStorage 24종을 전수 조사한 결과 플레이 결과로 <em>변하는</em> 영속 상태는 3종이고,
+    그 3종이 여는 것은 "이어가기" 하나뿐이다.
+    <strong>팔 물건이 곧 PROGRESS다.</strong> 이 칸이 비어 있으면 상점을 만들어도 살 이유가 생기지 않는다.</p>
+  </div>
+
+  <h3>1-2. 대다수 세션은 결제 결정 지점을 한 번도 만나지 않는다</h3>
+
+  <p>
+    이것이 이 리포트에서 가장 중요한 발견이다. 올라가냥의 난이도는 점수도 스킬도 아닌 <strong>순수한 경과시간의 함수</strong>다.
+  </p>
+
+  <blockquote>
+    <p><code>cloudPressureScore() = 950 × (1 − exp(−(cloudRunTime − 8) / 50))</code> &nbsp;<span style="font-size:13px;color:var(--ink-3)">index.html:4539</span></p>
+  </blockquote>
+
+  <p>
+    잘하든 못하든 같은 속도로 조여온다. 그 결과 세션은 <strong>20~50초로 하드 캡</strong>된다.
+    설계 목표(20~45초)와 정확히 일치하니 이것 자체는 잘 만든 것이다. 문제는 그 위에 얹은 수익화 게이트의 위치다.
+  </p>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>항목</th><th class="num">값</th><th>근거</th></tr></thead>
+    <tbody>
+      <tr><td>목표 세션 길이</td><td class="num">20~45초</td><td><code>game_design.md</code></td></tr>
+      <tr><td>오입력 8% 캐주얼 플레이어의 실측 도달 층수</td><td class="num">17~64층</td><td>생성기 재현 시뮬레이션</td></tr>
+      <tr><td>광고 이어하기 게이트</td><td class="num">300층 이상</td><td><code>REVIVE_MIN_SCORE</code> index.html:2421</td></tr>
+      <tr><td>간식 이어하기 게이트</td><td class="num">180층 + 간식 60개</td><td><code>TREATS_REVIVE_*</code> index.html:2279</td></tr>
+      <tr><td>결정 지점 실효 노출률</td><td class="num">≈ 0%</td><td>광고 경로는 유닛 미연결로 구조적 0%</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="call call-warn">
+    <p class="t">진단 2</p>
+    <p>유일한 수익화 접점이 <strong>정상적인 한 판의 4~15배 지점</strong>에 놓여 있다.
+    즉 대다수 세션은 광고도 결제도 <em>렌더조차 되지 않는다.</em>
+    수익화가 안 되는 이유는 "유저가 안 산다"가 아니라 <strong>제안을 한 적이 없다</strong>는 것이다.</p>
+  </div>
+
+  <h3>1-3. 광고는 유닛 ID 한 줄이 비어 있어 죽어 있다 — 그리고 켜면 경제가 죽는다</h3>
+
+  <p>
+    보상형 광고는 Google Publisher Tag 연동이 제대로 구현돼 있다. <code>defineOutOfPageSlot(..., REWARDED)</code>,
+    <code>rewardedSlotReady/Granted/Closed</code> 이벤트 처리, 12초 로드 타임아웃, CSP의 광고 도메인 허용까지 전부 끝나 있다.
+    <strong>인프라는 완성이고 유닛 ID 한 줄만 비어 있다.</strong>
+  </p>
+
+  <blockquote>
+    <p><code>canAttempt() = !!unitPath() || REWARD_DEBUG_MODE</code><br>
+    <code>unitPath() = REWARDED_AD_UNIT_PATH || (REWARD_TEST_MODE ? TEST_UNIT : '')</code></p>
+    <p style="font-size:14px;color:var(--ink-3);margin:0">프로덕션에서 세 값이 모두 빈 문자열/false → <code>canAttempt()</code>는 <strong>항상 false</strong> → 광고 이어하기 버튼은 단 한 번도 렌더되지 않는다.</p>
+  </blockquote>
+
+  <div class="call call-warn">
+    <p class="t">더 나쁜 것 — 수익화 개통이 경제를 파괴하도록 배선돼 있다</p>
+    <p>결과 화면의 이어하기 분기는 <code>treatsAvail = !adAvail &amp;&amp; …</code>로 갈린다(<code>index.html:4334</code>).
+    즉 <strong>광고 유닛을 연결하는 순간, 간식 경제의 유일한 소비처가 코드상 자동으로 삭제된다.</strong>
+    바이블이 요구하는 "무료 우회로를 반드시 <em>병렬로</em> 둔다"의 정확한 반대다 — 지금은 배타 관계다.</p>
+  </div>
+
+  <h3>1-4. 재화 원장 — 수도꼭지 10개, 배수구 1개</h3>
+
+  <p>
+    바이블 8장은 재화마다 <strong>Source / Sink / 상한 / 고유 용도</strong> 네 칸을 다 채우라고 요구한다.
+    올라가냥의 간식은 네 칸 중 <strong>한 칸 반</strong>만 차 있다.
+  </p>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>칸</th><th>간식(treat)의 현재 상태</th><th class="num">판정</th></tr></thead>
+    <tbody>
+      <tr><td>Source</td><td>픽업 +1 / 츄르 +5 / 퍼펙트 페이스 +2 / 프롭 +3 / 에스코트 +10 / 존 마일스톤 +5 / 100층 스탬프 +2 / 클러치 +5 / 퍼펙트 착지 +6 / 신기록 통과 +5 — <strong>10종</strong></td><td class="num"><span class="b b-ok">가득</span></td></tr>
+      <tr><td>Sink</td><td>이어하기 60개 — <strong>1종</strong>. 그것도 180층 게이트 뒤이고, 광고 연결 시 자동 소멸</td><td class="num"><span class="b b-miss">거의 빔</span></td></tr>
+      <tr><td>상한</td><td>없음. <code>clamp/cap/sanitize</code> 전무</td><td class="num"><span class="b b-miss">없음</span></td></tr>
+      <tr><td>고유 용도</td><td>없음. 이 재화가 아니면 못 하는 일이 없다</td><td class="num"><span class="b b-miss">없음</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>
+    무과금 플레이어의 30일 잔액은 <strong>5,841로 단조 발산</strong>한다. 소비율은 정확히 0이다.
+    여기에 두 가지가 더 겹친다. 첫째, 재화가 <code>localStorage</code> 단일 키에만 존재한다
+    (<code>orunyang_treats_total</code>). 서버가 잔고를 모르므로 이 재화 위에는 <strong>어떤 유료 상품도 올릴 수 없고</strong>,
+    devtools 한 줄이면 무한 간식이 된다. 둘째, HUD가 <em>누적 총량</em>만 표시한다 — 잔고 437에서 +1은 지각되지 않는다.
+    정교하게 설계한 10종 수도꼭지의 획득 감각이 통째로 증발한다.
+  </p>
+
+  <h3>1-5. 측정이 0이라 성패를 판단할 수 없다</h3>
+
+  <p>
+    <code>gtag(</code>, <code>googletagmanager</code>, <code>dataLayer</code>, <code>amplitude</code>,
+    <code>mixpanel</code>, <code>posthog</code>, <code>sendBeacon</code>, <code>kakaoPixel</code>, <code>fbq(</code> —
+    소스와 배포본 양쪽에서 전부 <strong>0건</strong>이다.
+    <code>company/09_data_ops/data_ops.md</code>에 27개 이벤트 초안이 문서화돼 있지만 구현은 0줄이다.
+  </p>
+
+  <p>
+    서버가 저장하는 유일한 유저 데이터인 리더보드 레코드는 <code>{name, score, avatar}</code>뿐 —
+    <strong>타임스탬프 필드가 아예 없다.</strong> 따라서 서버 데이터로도 DAU·신규/복귀·D1·일별 플레이 수를 산출할 수 없다.
+    일간/주간 리더보드가 구조적으로 불가능한 것도 같은 이유다.
+  </p>
+
+  <div class="call call-key">
+    <p class="t">진단 3</p>
+    <p>바이블은 D1 40% / D7 10%에 못 미치는 게임에 수익화를 붙이는 것을 <strong>새는 양동이에 물 붓기</strong>라고 부른다.
+    올라가냥은 그 양동이가 새는지 아닌지<strong>조차 알 수 없다.</strong>
+    측정은 수익화의 선행 조건이 아니라 <em>수익화 그 자체의 일부</em>다.</p>
+  </div>
+
+  <h3>1-6. 웹을 택한 이유를 스스로 깎고 있다</h3>
+
+  <p>
+    바이블이 말하는 웹/HTML5의 유일한 구조적 우위는 <strong>즉시 실행</strong>이다. 용량이 그 우위를 갉아먹으면 웹을 택한 이유가 사라진다.
+  </p>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>항목</th><th class="num">실측</th><th>영향</th></tr></thead>
+    <tbody>
+      <tr><td>첫 방문 강제 다운로드</td><td class="num">41 MB</td><td>20.5MB를 <strong>두 번</strong> — SW <code>controllerchange</code> 가드 누락으로 페이지 전체가 1회 리로드된다</td></tr>
+      <tr><td>20.5MB의 내역</td><td class="num">—</td><td>부트 이미지 135개 13.34MiB + BGM 3.44MiB + 홈 배경 3.37MiB</td></tr>
+      <tr><td>부트 게이트</td><td class="num">최대 9초</td><td>카톡 인앱 브라우저 유입에 치명적</td></tr>
+      <tr><td>재방문 캐시</td><td class="num">없음</td><td>에셋 no-cache + 서비스워커 <code>cache:'reload'</code>로 매 방문 전량 재다운로드</td></tr>
+      <tr><td>방문자당 순이익 (NPPV)</td><td class="num">−₩8.6</td><td>지금 트래픽을 늘리는 <strong>모든 활동이 적자를 정확히 비례해서 키운다</strong></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>1-7. 바이럴 루프는 루프가 아니라 출구다</h3>
+
+  <p>
+    공유 진입점 3개, <code>@vercel/og</code> 동적 OG 이미지, 카카오 → OS 공유 → 클립보드 폴백 체인까지 잘 만들어져 있다.
+    그런데 <code>api/share.js</code>가 붙여 보내는 <code>from=share</code> 어트리뷰션 파라미터를
+    <strong><code>index.html</code>이 단 한 번도 읽지 않는다.</strong> K-factor 측정 경로가 끊겨 있고,
+    공유·초대 보상이 0이라 유입된 친구가 다시 공유할 이유가 없다.
+  </p>
+
+  <p>
+    제품 정체성인 "우리 고양이 데려오기" 퍼널은 프로덕션에서 완전히 꺼져 있다
+    (<code>CAT_INVITE_ENABLED=false</code> + API 3종 배포 제외). 설령 켜도, 생성 완료 메일이 보내는
+    <code>/result?room=&lt;slug&gt;</code> 링크를 클라이언트가 처리하지 못해 유저는 기본 홈 화면에 떨어진다.
+  </p>
+
+  <div class="call call-warn">
+    <p class="t">프로덕션에 노출 중인 조작 데이터</p>
+    <p><code>/cherry</code>·<code>/latte</code>·<code>/nila</code> 캣룸의 통계와 방문 로그가 하드코딩된 정적 HTML이다.</p>
+    <blockquote><p><code>index.html:2014-2016</code> — BEST <strong>501</strong>점 / 오늘 <strong>26</strong>명 / 발자국 <strong>118</strong>개<br>
+    <code>index.html:2046-2050</code> — <em>"지민 · 211점 남기고 감! · 2시간 전"</em>, <em>"수아 · 체리 너무 귀여워ㅋㅋ"</em>, <em>"민지 · 다시 도전하러 옴!"</em><br>
+    <code>index.html:6837</code> — <code>return best || (selectedChar==='cat' ? 501 : 0)</code></p></blockquote>
+    <p>"진짜 우리 고양이의 진짜 흔적"이 유일 자산인 제품에서 이건 표시광고법 기만적 표시 소지이자,
+    스크린샷 1장이 커뮤니티에 올라가면 크리에이터 프로그램이 통째로 죽는 종류의 리스크다.
+    <strong>재설계와 별개로 착수 첫날 제거 대상</strong>이다(공수 0.5일).</p>
+  </div>
+
+  <h3>1-8. 결제는 코드뿐 아니라 법적 자격도 0에서 시작해야 한다</h3>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>항목</th><th class="num">상태</th><th>내용</th></tr></thead>
+    <tbody>
+      <tr><td>결제 코드</td><td class="num"><span class="b b-miss">0건</span></td><td><code>toss / portone / iamport / stripe / checkout / payment</code> 전 범위 히트 0</td></tr>
+      <tr><td>게임물 등급분류</td><td class="num"><span class="b b-miss">없음</span></td><td>자체 도메인 웹게임이라 스토어 자체등급분류 경유 불가 → <strong>GRAC 직접 신청 필요.</strong> 광고를 켜는 순간 영리 게임물이 된다</td></tr>
+      <tr><td>이용약관</td><td class="num"><span class="b b-miss">역행</span></td><td>약관이 오히려 <strong>"무료 캐주얼 게임"</strong>이라고 명시</td></tr>
+      <tr><td>환불·청약철회 조항</td><td class="num"><span class="b b-miss">없음</span></td><td>전자상거래법 표시의무 미충족</td></tr>
+      <tr><td>HTTP 헤더</td><td class="num"><span class="b b-miss">차단</span></td><td><code>Permissions-Policy: payment=()</code>가 Payment Request API를 막고 있음</td></tr>
+      <tr><td>Vercel 요금제</td><td class="num"><span class="b b-part">Hobby</span></td><td><strong>Hobby는 상업적 이용 금지.</strong> 광고·결제를 켜는 순간 Pro($20/월)가 확정 고정비</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="call call-src">
+    <p class="t">이 항목의 성격</p>
+    <p>등급분류·사업자등록·통신판매업 신고·PG 심사는 <strong>개발이 아니라 대기 시간</strong>이다(리드타임 3~8주).
+    그래서 로드맵의 실제 임계경로일 수 있고, 착수 0일차에 병렬로 접수해야 한다.
+    이 리포트는 법률 자문이 아니며, 유료 개통 전 한국 게임·전자상거래 변호사 1회 검토는 비용이 아니라 전제다.</p>
+  </div>
+
+  <h3>1-9. 진단 종합</h3>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>바이블 점검 항목</th><th class="num">판정</th><th>한 줄 근거</th></tr></thead>
+    <tbody>
+      <tr><td>ACTION 1회가 2분 이하인가</td><td class="num"><span class="b b-ok">통과</span></td><td>20~45초</td></tr>
+      <tr><td>REWARD 종류가 매번 같지 않은가</td><td class="num"><span class="b b-ok">통과</span></td><td>런 내부 10종</td></tr>
+      <tr><td>PROGRESS가 무언가를 여는가</td><td class="num"><span class="b b-miss">미달</span></td><td>여는 것 0</td></tr>
+      <tr><td>루프를 멈추는 장치가 있는가</td><td class="num"><span class="b b-miss">미달</span></td><td>에너지·상한 0 → 30일 잔액 5,841 발산</td></tr>
+      <tr><td>Starbucks Test — 진행을 남기고 나갈 수 있는가</td><td class="num"><span class="b b-miss">미달</span></td><td>남는 것이 정수 1개</td></tr>
+      <tr><td>Commuter Test — 20분 줄 사람에게 할 일이 있는가</td><td class="num"><span class="b b-miss">미달</span></td><td>같은 런의 반복뿐</td></tr>
+      <tr><td>재화 원장 네 칸이 찼는가</td><td class="num"><span class="b b-miss">미달</span></td><td>1.5칸</td></tr>
+      <tr><td>무료 우회로가 병렬로 있는가</td><td class="num"><span class="b b-miss">미달</span></td><td><code>!adAvail</code>로 <em>배타</em> 배선</td></tr>
+      <tr><td>광고 지면이 DAU당 3~5회를 만드는가</td><td class="num"><span class="b b-miss">미달</span></td><td>지면 1개, 실효 노출 0회</td></tr>
+      <tr><td>첫 벽과 첫 결제 유도 사이의 거리</td><td class="num"><span class="b b-miss">미달</span></td><td>벽 20~70층 / 유도 180~300층</td></tr>
+      <tr><td>결제 전환율을 측정할 수 있는가</td><td class="num"><span class="b b-miss">미달</span></td><td>분석 0줄</td></tr>
+      <tr><td>D1 40% / D7 10% 게이트를 통과했는가</td><td class="num"><span class="b b-dead">측정 불가</span></td><td>타임스탬프 없음</td></tr>
+      <tr><td>웹의 즉시 실행 우위를 지켰는가</td><td class="num"><span class="b b-miss">미달</span></td><td>첫 방문 41MB</td></tr>
+      <tr><td>튜토리얼이 올바른 것을 가리키는가</td><td class="num"><span class="b b-miss">미달</span></td><td>손가락이 <strong>89.4%</strong>의 런에서 틀린 버튼을 가리킨다</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="call call-do">
+    <p class="t">공정하게 — 잘 만들어진 것</p>
+    <p>코어 감촉, 아트, 사운드(펜타토닉 발판음), 절차적 계단 생성기의 공정성 가드(단일턴 5연속 하드캡 등),
+    낙하 복귀라는 관대한 실패 설계, 3단 스킬 천장, 광고 SDK 연동과 CSP, 레벨디자인 패스1의 클러치·퍼펙트 착지·존 마일스톤 —
+    이것들은 상용 수준이다. <strong>이 리포트의 재설계는 전부 이 자산을 재사용하는 방향으로 짜였다.</strong>
+    코어 2버튼 등반을 바꾸는 제안은 전부 기각했다.</p>
+  </div>
+</section>
+
+<!-- ================= 중심 결정 ================= -->
+<section id="decisions">
+  <h2><span class="num">2</span>중심 결정 — 그리고 기각한 것들</h2>
+
+  <p>
+    72건의 설계안을 3개 렌즈(1인팀 실행가능성 / F2P 원칙 정합성 / 한국 시장·법규·브랜드 톤)로 적대적 심사했다.
+    46건이 살아남고 <strong>26건이 탈락</strong>했다. 무엇을 안 하기로 했는지가 계획의 절반이다.
+  </p>
+
+  <h3>결정 1 — 남는 것은 "내 고양이 방에 놓인 물건" 하나</h3>
+
+  <p>
+    축은 <strong>공간(캣룸 꾸미기)</strong> 하나다. 신규 영구 저장 키는 정확히 3개
+    (<code>orunyang_room_items</code> / <code>orunyang_daily_v1</code> / <code>orunyang_paws</code>)로 하드캡하고,
+    초과 시 CI가 실패하도록 검사를 넣는다.
+  </p>
+
+  <p>결정적 근거는 <strong>이미 아트가 있고 기능만 비어 있다</strong>는 것이다 —
+  <code>IS_CAT_ROOM</code>, <code>applyCatRoom()</code>, <code>cherry_room_bg.png</code>가 이미 라이브다.
+  화면을 새로 만드는 제안이 아니라 빈 화면에 기능을 넣는 제안이다.</p>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>기존 상태</th><th>지금 하는 일</th><th>재배선 후</th></tr></thead>
+    <tbody>
+      <tr><td>캐릭터별 최고층</td><td>문구·깃발 연출</td><td><strong>집사 칭호 7단계</strong> → 놀이터 문패·리더보드·공유 카드에 노출</td></tr>
+      <tr><td>간식 총량</td><td>이어하기 1종(게이트 뒤)</td><td><strong>상점 구매력</strong> — 꾸미기 24종 + 슬롯 확장 + 낮잠권</td></tr>
+      <tr><td>존 비트마스크</td><td>홈 도트 5개 점등</td><td><strong>희귀 아이템 해금 조건</strong> — 존 프롭 PNG를 그대로 상품화, 신규 아트 0</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>기각한 대안</h4>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>대안</th><th>기각 이유</th></tr></thead>
+    <tbody>
+      <tr><td>고양이 도감 / 캐릭터 가챠</td><td>캐릭터 1종 = 스프라이트 20+장. 현재 3종은 바이블이 반례로 든 Vainglory(10종)의 <strong>절반 이하</strong>다. 뽑을 것이 없으면 가챠는 성립하지 않고, 1인팀은 캐릭터 러닝머신을 감당 못 한다. <em>수집 깊이는 개발사가 아니라 사용자가 공급한다</em>(사진 업로드 → 캐릭터 생성)</td></tr>
+      <tr><td>마을 건설(도시 빌더)</td><td>신규 아트·UI 20일+. "내 고양이"가 아니라 "내 마을"이 되어 정체성 이탈</td></tr>
+      <tr><td>칭호를 축으로</td><td>텍스트는 판 안에서 안 보인다 → 축이 아니라 보조 표식으로 강등</td></tr>
+      <tr><td>리듬 정밀도 주간 보드</td><td><code>P = R ÷ max(20, 층수) × 100</code>은 <strong>21층에서 최대 R을 뽑는 것이 지배 전략</strong>이 된다(21층 P=205 &gt; 40층 정밀 P=108). 정밀도가 아니라 "짧게 정밀하게 죽기"를 보상하고, 출시 첫날 상위권이 21~25층으로 수렴한다. 보드는 폐기, 배지 1개만 남긴다</td></tr>
+      <tr><td>영구 능력 강화</td><td>게이지 최대치·낙하 감쇄·시작 층수 — 어떤 형태로도 만들지 않는다. 코어 난이도 개입이고, 리더보드 서버 검증이 0인 상태에서 실력을 파는 순간 어뷰징 표면이 된다</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>결정 2 — 파는 것은 "내 고양이가 세상에 놓이는 자리"</h3>
+
+  <p>
+    바이블은 F2P가 파는 시간의 종류를 <strong>대기 · 반복 · 파밍 · 실패 · 자기표현</strong> 다섯으로 나눈다.
+    올라가냥의 답은 <strong>자기표현</strong>이다. 여기서 두 개의 판정 규칙이 나온다.
+  </p>
+
+  <div class="call call-do">
+    <p class="t">규칙 A · 규칙 B</p>
+    <p><strong>규칙 A.</strong> 올라가냥은 "더 높이 오르는 능력"을 절대 팔지 않는다.
+    시작층 스킵·게이지 증가·부스터·확정 로켓 — 전부 상품에서 제외.</p>
+    <p><strong>규칙 B.</strong> 방문자에게 보이지 않는 꾸미기는 만들지 않는다.</p>
+  </div>
+
+  <p>
+    규칙 B가 성립하는 이유는, 코스메틱 노출면 7곳 중 <strong>6곳이 이미 코드에 존재하는데 데이터만 하드코딩</strong>돼 있기 때문이다
+    (놀이터 히어로 / 데코 배경 / 방문 통계 3칸 / 최근 발자국 / 공유 OG 카드 / 리더보드 아바타 / 플레이 중 캐릭터).
+    신규 아트·화면을 만드는 것이 아니라 <strong>하드코딩을 실데이터로 바꾸고 착장 1레이어를 얹는</strong> 작업이다.
+    이것이 이 설계의 최대 공수 절감 지점이다.
+  </p>
+
+  <h4>영구 무료 / 유료 경계선</h4>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>영구 무료 (절대 유료화 금지)</th><th>유료 가능</th></tr></thead>
+    <tbody>
+      <tr><td>게임 전체 플레이</td><td>내 고양이를 <strong>그려서</strong> 입주시키는 것(주문제작)</td></tr>
+      <tr><td>놀이터 URL 발급·유지·방문·플레이</td><td>놀이터를 <strong>더 예쁘게</strong> 하는 것(확정 코스메틱)</td></tr>
+      <tr><td>공유·자랑하기·리더보드 등록</td><td>기록을 남기는 방식(고화질 카드·스티커)</td></tr>
+      <tr><td>이어하기(광고 경로)</td><td>—</td></tr>
+      <tr><td>기본 캐릭터 3종, <strong>무료 놀이터 발급</strong></td><td>—</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>
+    "내 고양이를 만나는 데 돈을 요구하면 서사가 깨진다"는 위험은,
+    <strong>만나는 것</strong>(무료 놀이터·기본 캐릭터)과 <strong>그리는 것</strong>(주문제작)을 분리해 해소한다.
+    반려동물 커스텀 초상화·굿즈는 한국에서 이미 2~5만원대에 거래되는 정상 시장이고, 이 서비스는 그 시장의 디지털 판이다.
+  </p>
+
+  <h4>기각한 대안</h4>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>대안</th><th>기각 이유</th><th>대체</th></tr></thead>
+    <tbody>
+      <tr><td><strong>간식 팩 현금 판매</strong><br>(1,100 / 3,300 / 9,900원)</td><td>현금 → 간식 → 이어하기 → 층수 경로가 열려 규칙 A가 무너진다. 최상위 팩 8,000개가 상점 총액을 초과해 저울질도 붕괴한다. 기대 매출 월 ₩65,100으로 리스크 대비 미미</td><td><strong>같은 가격대의 확정 코스메틱 팩</strong> — 같은 심리 장벽, 원칙 위반 0</td></tr>
+      <tr><td><strong>로켓 광고 지면</strong></td><td>로켓 = +24층 + 압박시계 4.52초 정지 + 구름 은신. 이걸 광고로 주는 것은 <strong>능력의 판매</strong>다. 현금을 막고 광고를 여는 것은 규칙 준수가 아니라 구멍이고, 서버 검증 0인 리더보드에 +24층이 그대로 올라간다</td><td>C지면을 2슬롯으로 분리해 같은 시청 횟수를 <strong>능력이 아니라 재화로</strong> 확보</td></tr>
+      <tr><td><strong>확률형 아이템 / 가챠 / 유료 랜덤 상자</strong></td><td>코지 톤에 사행 문법(연출·연차·천장)을 들이면 최대 자산인 아트·테마를 태운다. "왜 나만 안 나오지" CS가 1인팀 상시 부하가 된다. 무엇보다 <strong>뽑을 것이 부족하다</strong></td><td>"오늘의 진열대 일일 로테이션 + 시즌 한정 + 하루 1구매"로 무작위 <em>감정</em>만 취한다(추가 공수 0)</td></tr>
+      <tr><td><strong>시즌패스 / 월정액 구독</strong></td><td>콘텐츠 러닝머신 부등식 2.5배 미달. 손익분기 DAU 5,100. 웹 정기결제는 빌링키·해지 UI·미성년 자동결제 분쟁이 1인팀 상시 부하</td><td>28일 자동 순환 캘린더(운영비 0) + 계절 팩 단건 + 연 1회 <strong>마을 후원권 29,000원</strong></td></tr>
+      <tr><td><strong>프리미엄 재화(보석)</strong></td><td>재화 잔액을 현금으로 팔면 미사용 잔액 관리·청약철회 부분환급·미성년 결제 취소 시 소급 차감이 전부 운영 부담이 된다</td><td>확정 상품만. 청약철회 제한 요건을 정형적으로 만족시킬 수 있는 유일한 형태</td></tr>
+      <tr><td>실물 굿즈 자체 운영</td><td>리드타임·배송·교환 CS가 운영 시간을 통째로 잠식. 입주권 검수만으로 이미 상한</td><td>이연</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="call call-key">
+    <p class="t">전 차원 공통 판정 규칙</p>
+    <p><strong>유료 결제 흐름 안에 난수를 넣는 순간 이 결정이 깨진 것이다.</strong></p>
+  </div>
+
+  <h3>결정 3 — 플레이는 영원히 무제한·무판돈</h3>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>기각한 것</th><th>기각 이유</th></tr></thead>
+    <tbody>
+      <tr><td>에너지 / 하트 / 라이프</td><td>바이블의 명시적 금지 항목이다 — <em>"에너지를 파는 것은 돈을 버는 나쁜 방법이다. 사람들이 게임을 그만두게 되고, 그러면 돈을 더 쓸 이유도 없어진다."</em> 웹의 유일한 구조적 우위가 마찰 0인데 에너지는 그 우위를 스스로 삭제한다. <strong>앱은 아이콘이 홈 화면에 남지만 웹은 탭을 닫으면 끝</strong>이라 재진입 마찰을 만드는 순간 복구 불가다</td></tr>
+      <tr><td>자유 등반 참가비(판돈)</td><td>현 경제로 하한을 만족시키려면 참가비 80 이하인데 그 크기로는 압박이 안 생긴다. 게다가 리더보드 등록자가 10명 미만 — <strong>인구 없는 판돈은 순수 마찰</strong></td></tr>
+      <tr><td>한 판 길이 연장(90초)</td><td>원칙 3개가 동시에 금지하고, 무엇보다 <strong>매출을 줄인다</strong> — 판 수 8.9 → 3판(−66%), 시청 3.51 → 1.2회</td></tr>
+      <tr><td>인터스티셜(전면 광고)</td><td>실측 세션 19.8~24.5초 &lt; 표준 전면 30초. <strong>광고가 게임보다 길다.</strong> 재시작 1탭이라는 최대 감촉 자산의 동선 한가운데를 막는다</td></tr>
+      <tr><td>고정 배너</td><td>하단 배너 위치가 좌/우 조작 버튼과 <strong>물리적으로 겹쳐</strong> 오터치를 유발한다. 포기 기회비용이 이 계획 최대(월 ₩100만 규모)임을 알면서도 기각하는 이유는, 배너 매출이 <strong>아트·조작·부트 시간 세 자산을 동시에 담보로</strong> 잡기 때문이다</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p><strong>대체 — "배웅하기" 4중:</strong>
+  ① 오늘의 3판 배수 소멸(막지 않고 가치 곡선만 내려간다)
+  ② 낮잠 배웅("지금 나가면 3시간 뒤 25개")
+  ③ 이어하기 압박시계 부분 리셋(판이 회차마다 짧아져 스스로 끝난다)
+  ④ 광고 지면별 일일 상한 — <strong>상한 도달 카피는 결핍이 아니라 안도로 쓴다.</strong></p>
+
+  <h3>결정 4 — 첫 1원은 수동 입주권에서, 리텐션 게이트 밖에서</h3>
+
+  <p>
+    입주권 파이프라인은 <strong>이미 전부 구현되어 있다</strong> —
+    <code>lib/p0-flow.js</code>(사진 검증) · <code>lib/p0-generation.js</code> · <code>lib/p0-admin.js</code> +
+    <code>admin/index.html</code> P0 탭(토큰 인증 검수 UI) · <code>lib/p0-result.js</code>/<code>p0-email.js</code>(전달) ·
+    <code>vercel.json</code>의 <code>/c/:slug*</code> 라우팅 · <code>P0_GENERATION_CAP</code>(대기열).
+    여기에 <strong>CTA 1개 + 외부 마켓 결제 링크 + 전달 템플릿(합 1.5 사람-일)</strong>만 붙이면 된다.
+  </p>
+
+  <div class="cards">
+    <div class="card"><p class="k">라이트 가격</p><p class="v">₩9,900</p><p class="s">캐릭터 제작 1회 + 놀이터 URL + 재생성 1회</p></div>
+    <div class="card"><p class="k">변동 원가</p><p class="v">₩882</p><p class="s">생성 ₩378(반려율 45% 반영) + 저장·CDN ₩504</p></div>
+    <div class="card good"><p class="k">손익분기</p><p class="v">1건</p><p class="s">검수 인건은 운영 예산에 별도 계상</p></div>
+    <div class="card"><p class="k">주간 캡</p><p class="v">15건</p><p class="s">검수 10~15분 × 15 = 2.5~3.75h/주</p></div>
+  </div>
+
+  <p>
+    왜 리텐션 게이트 밖인가. 게이트는 <strong>DAU에 선형인 매출</strong>(광고·상점)을 보호하는 장치다.
+    <strong>한 사람이 한 사람에게 파는 1:1 수제 거래에는 리텐션 곡선이 개입하지 않는다.</strong>
+    결제 인프라(10일) + 법무(3일) + 게이트 8개를 첫 매출의 전제로 두면 첫 1원이 빨라야 D+150이고,
+    그동안 무엇이 팔리는지에 대한 정보가 0이다.
+  </p>
+
+  <p>
+    다만 <strong>법적 게이트는 예외 없이 적용된다</strong>. 그리고 캡 초과 시에는 <strong>결제를 받지 않는다</strong> —
+    무료 대기 등록 후 다음 주 오픈 메일. 결제 후 대기시키는 구조는 CS 지옥이며 청약철회 분쟁을 만든다.
+    SLA는 라이트 14일 / 디럭스 48시간, 초과 시 100% 자동 환불이다.
+  </p>
+
+  <h3>결정 5 — 배송이 콘텐츠보다 먼저, 그리고 정본은 하나</h3>
+
+  <p>
+    6개 설계문서가 겹치는 순간 원칙이 깨졌다 — 이어하기 게이트가 4가지 값, 비용이 5가지, 상점이 3개,
+    계측 엔드포인트가 4개, 무과금 일일 유입이 4가지, eCPM이 6가지였다.
+    <strong>이 상태의 제안은 구현 명세가 아니라 의견이다.</strong> 아래를 정본으로 못박았다.
+  </p>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>항목</th><th>정본 값</th><th>폐기한 값</th></tr></thead>
+    <tbody>
+      <tr><td>이어하기 게이트</td><td><code>playCount&lt;3 ? ∞ : max(25, floor(best × 0.50))</code></td><td>best×0.40 / max(40,best×0.6) / 180·300 고정</td></tr>
+      <tr><td>이어하기 비용·회차</td><td>1회차 광고 <strong>또는</strong> 간식 50 / 2회차 간식 120 / 판당 2회 · 광고 일 3회</td><td>40·90 / 60·140·3회 / 60·120·1회</td></tr>
+      <tr><td>압박시계 잔존율</td><td>1회차 <code>t_death×0.35</code> / 2회차 <code>×0.60</code></td><td>완전 리셋</td></tr>
+      <tr><td>상점</td><td>3등급 <strong>220 / 600 / 1,600</strong> · 오늘의 진열대 3슬롯 · 하루 1구매 · 초기 24종</td><td>12종/6,500 · 36종/22,900 · 12종/6,350</td></tr>
+      <tr><td>간식 보유 상한</td><td><strong>9,999</strong> (신규 획득에만 적용, 기존 초과분 유지)</td><td>2,000 (기존 유저 몰수 발생)</td></tr>
+      <tr><td>일일 간식 획득</td><td>총 <strong>650 하드캡</strong>(코어 500 / 소셜 100) + 광고 보상은 <strong>캡 밖</strong></td><td>405 / 270 / 200</td></tr>
+      <tr><td>계측</td><td><code>/api/ev</code> <strong>1개</strong> + Postgres + 이벤트 14종</td><td>엔드포인트 4개 · 26종</td></tr>
+      <tr><td>계획용 eCPM</td><td><strong>$3.2</strong> (상단 $5.0 / 손익분기 $1.8)</td><td>$6 / $6 / $5 / $5 / $3.5 / $4.5</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="call call-key">
+    <p class="t">배송이 광고 사업의 존폐를 가른다</p>
+    <p><strong>재설계 전:</strong> 광고 ARPDAU ₩12.25 vs CDN 원가 ₩12.60 → 순마진 <strong>−₩0.35</strong>/DAU/일. 어느 DAU에서도 적자다.<br>
+    <strong>페이로드 5MB 후:</strong> 광고 ARPDAU ₩15.72 vs CDN ₩0.229 → 순마진 <strong>+₩15.49</strong>/DAU/일. <strong>68배 반전.</strong></p>
+    <p>에셋 다이어트 4.7 사람-일이 DAU 3,000에서 월 ₩1,113,000의 P&amp;L을 뒤집는다.
+    어떤 상품 기획보다 ROI가 높다.</p>
+  </div>
+</section>
+
+<!-- ================= 재설계 ================= -->
+<section id="redesign">
+  <h2><span class="num">3</span>재설계 — 여섯 개 차원</h2>
+
+  <h3>3-1. 코어루프·세션 — 모든 세션에 결정 지점을 만든다</h3>
+
+  <p>
+    코어 2버튼 등반은 손대지 않는다. 바꾸는 것은 <strong>게이트의 위치</strong>다.
+  </p>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>항목</th><th>현재</th><th>재설계</th></tr></thead>
+    <tbody>
+      <tr><td>이어하기 게이트</td><td>180 / 300층 고정</td><td><code>max(25, best×0.50)</code> — 개인 실력 기반. 첫 3판은 무조건 제공</td></tr>
+      <tr><td>보조 트리거</td><td>없음</td><td><code>(best − score) ≤ 15</code> — 최고 기록 코앞에서 죽은 순간. 전체 런의 약 6%, 손실 회피가 가장 강하게 작동해 수락률 40%+ 예상</td></tr>
+      <tr><td>무한 이어하기 방지</td><td>해당 없음</td><td>판당 2회 상한 + 압박시계 <strong>부분</strong> 리셋(0.35 → 0.60). 판이 회차마다 짧아져 스스로 끝난다</td></tr>
+      <tr><td>기록 무결성</td><td>—</td><td><code>revives&gt;0</code>인 기록은 명예의 전당 제출 금지</td></tr>
+      <tr><td>튜토리얼 손가락</td><td>right 26px <strong>고정</strong> → 89.4%의 런에서 틀린 버튼을 가리킴</td><td><code>nextMoveDir()</code> 값으로 좌/우 배치</td></tr>
+      <tr><td>첫 런 무입력 사망</td><td><code>started=true</code> 즉시 세팅 → 신규 유저가 ≈16.5초에 이유 없이 죽음</td><td>첫 런 한정으로 <code>started</code>를 첫 입력까지 지연</td></tr>
+      <tr><td>사망 → 재시작</td><td>3.35초</td><td>1.5초 + 실패 리액션 2종. <strong>귀여움은 연출에만, 난이도 상수는 전면 동결</strong></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p><strong>결정 지점 노출률 0% → 100%.</strong> 이것 하나가 광고 지면 A의 전제이고, 상점의 전제이며, 이 계획 전체의 전제다.</p>
+
+  <h3>3-2. 메타 — 판이 끝나고 남는 것</h3>
+
+  <p>
+    캣룸 꾸미기가 축이다. 바이블은 <strong>"메타의 효과가 판 안에서 눈에 보여야 한다"</strong>고 요구하므로, 3중으로 배선한다.
+  </p>
+
+  <ul>
+    <li>판 시작 0.9초 동안의 배경이 <strong>내 방</strong>이다</li>
+    <li>산 물건이 게임 안 프롭 덱에 편입돼 계단 옆에 등장한다(60%)</li>
+    <li>공유 OG 카드에 착장 레이어가 반영된다</li>
+  </ul>
+
+  <p>
+    데일리는 그 물건을 사기 위한 <strong>안정 수입원</strong>이고, 리더보드는 그 물건을 <strong>누가 보는가</strong>를 만든다.
+    스트릭에는 회복 경로를 반드시 둔다 — 낮잠권 1장 = 출석 D5 무료 <em>또는</em> 광고 1회 <em>또는</em> 간식 60, 주 1회.
+    회복 UI는 끊긴 직후 홈 첫 화면에 즉시 띄우고, <strong>죄책감 카피는 금지</strong>한다.
+  </p>
+
+  <p>
+    꾸미기 PNG에는 제약이 하나 붙는다. <strong>계단 팔레트를 쓰면 안 된다.</strong>
+    계단 색이 반음 12음계를 나타내는 기존 설계를 오염시키기 때문이다. 채도 S≤40%를 빌드 상수로 박고,
+    신규 아이템마다 계단 대비 스크린샷 검수를 <code>audit-public.mjs</code>에 넣는다.
+  </p>
+
+  <h3>3-3. 재화 경제 — 원장 네 칸을 채운다</h3>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>재화</th><th>Source</th><th>Sink</th><th>상한</th><th>고유 용도</th></tr></thead>
+    <tbody>
+      <tr><td><strong>간식</strong></td><td>일 650 하드캡<br>(코어 500 / 소셜 100)<br>+ 광고 보상은 캡 밖</td><td>상점 24종 · 슬롯 확장 4단계 · 이어하기 · 낮잠권</td><td>보유 9,999</td><td><strong>물건</strong> — 광고로는 살 수 없다</td></tr>
+      <tr><td><strong>발자국</strong></td><td>일 30</td><td>관계형 아이템</td><td>보유 999</td><td><strong>관계</strong></td></tr>
+      <tr><td>프리미엄 재화</td><td colspan="4"><strong>0종 — 도입하지 않는다</strong></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>경제 판정</th><th class="num">현재</th><th class="num">재설계 후</th><th class="num">판정</th></tr></thead>
+    <tbody>
+      <tr><td>최대 Sink ÷ 최대 Source (30일)</td><td class="num">0.00</td><td class="num">26,780 ÷ 23,100 = <strong>1.16</strong></td><td class="num"><span class="b b-ok">통과</span></td></tr>
+      <tr><td>무과금 P50 30일 잔액</td><td class="num">5,841 단조 발산</td><td class="num">300~1,000 톱니 수렴</td><td class="num"><span class="b b-ok">통과</span></td></tr>
+      <tr><td>재화가 "빠듯"해지는 순간</td><td class="num">0회</td><td class="num">30일 내 2회</td><td class="num"><span class="b b-ok">통과</span></td></tr>
+      <tr><td>결과화면에서 살 수 있는 선택지</td><td class="num">0~1개</td><td class="num">상시 2개 이상</td><td class="num"><span class="b b-ok">통과</span></td></tr>
+      <tr><td>무과금 에픽(1,600) 도달</td><td class="num">—</td><td class="num">10일 (광고 최대 시청 시 7.2일)</td><td class="num"><span class="b b-ok">권고 7~10일</span></td></tr>
+      <tr><td>하위 5% 바닥</td><td class="num"><code>rescueRocket</code>만</td><td class="num">일일 최저 보장 60 → 최악의 유저도 일반 소품까지 3.7일</td><td class="num"><span class="b b-ok">통과</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>
+    이미 잔액이 인플레된 기존 유저는 <strong>몰수하지 않는다</strong>. 상한 9,999는 신규 획득에만 적용하고,
+    초과분 이관은 강제가 아니라 선택 버튼("마을에 나눠주기 · +100")으로 둔다.
+    그리고 <strong>잔고를 서버로 옮긴다</strong> — <code>wallet</code> + <code>wallet_ledger</code>, 클라이언트는 낙관적 캐시로 강등.
+    이 작업은 결제보다 먼저 배포한다.
+  </p>
+
+  <h3>3-4. 광고 — 지면 원장과 정직성</h3>
+
+  <p>
+    바이블은 광고를 <strong>지면이 아니라 교환 조건</strong>으로 보라고 한다. 원장의 "우회하는 시스템" 칸에 무언가 적히면 그 지면은 재설계 대상이다.
+    5개 지면 전부 그 칸이 공란이다.
+  </p>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>지면</th><th>트리거</th><th>보상</th><th class="num">상한</th><th class="num">시청/DAU/일</th></tr></thead>
+    <tbody>
+      <tr><td><strong>A</strong> 꿈 이어서 꾸기</td><td><code>max(25, best×0.50)</code> 통과 + 보조 트리거</td><td>사망 지점 복귀 + 게이지 0.62</td><td class="num">판당 1 / 일 3</td><td class="num">0.90</td></tr>
+      <tr><td><strong>B</strong> 놓친 간식 줍기</td><td>결과 화면, 게이트 없음(첫 3판 제외)</td><td>이번 판 획득 간식 ×2</td><td class="num">판당 1 / 일 5</td><td class="num">1.02 → 1.53</td></tr>
+      <tr><td><strong>C</strong> 창가 간식</td><td>홈 첫 진입 / 낮잠 수확 (2슬롯)</td><td>간식 +20 (기본 20은 광고 없이 지급)</td><td class="num">각 일 1</td><td class="num">0.80</td></tr>
+      <tr><td><strong>E</strong> 산책 곱빼기</td><td>데일리 미션 1개 완료</td><td>해당 미션 보상 ×2</td><td class="num">일 2</td><td class="num">0.63</td></tr>
+      <tr><td><strong>F</strong> 발도장 되살리기</td><td>스트릭 끊긴 날 홈 진입</td><td>스트릭 1일분 복구</td><td class="num">주 1</td><td class="num">0.13</td></tr>
+      <tr><td colspan="4"><strong>합계 × fill 0.88</strong></td><td class="num"><strong>3.51회</strong> <span class="b b-ok">목표 3~5</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="call call-do">
+    <p class="t">세 가지 판정</p>
+    <p><strong>① 지면 2개로는 구조적으로 목표에 못 간다.</strong> A만 = 0.79 / A+B = 1.69 / 5지면 = 3.51.<br>
+    <strong>② 상한을 올려도 매출은 안 오른다.</strong> 일일 상한 합계 12회인데 실측 시청 3.51회 — 병목은 상한이 아니라 <em>수락률</em>이다. 다음 레버는 상한 완화가 아니라 프레이밍과 지면 추가뿐이다.<br>
+    <strong>③ B지면의 수락률은 상점의 함수다.</strong> 상점 없이 간식 2배를 켜면 "아무것도 못 사는 숫자를 늘리는 광고"가 되어 수락률이 무너진다.</p>
+  </div>
+
+  <p>
+    프레이밍은 <strong>"보상을 준다"가 아니라 "잃은 것을 되찾는다"</strong>로 간다. 다만 여기에 한 줄이 더 붙는다.
+  </p>
+
+  <div class="call call-warn">
+    <p class="t">정직성 규칙</p>
+    <p><strong>실제로 잃지 않은 것을 잃었다고 말하지 않는다.</strong>
+    획득하지 못한 간식은 "떨어뜨린"(잃음)이 아니라 <strong>"놓친"</strong>(미획득)이다.
+    그리고 화면에 표시된 개수와 실제 지급 증분이 정확히 같아야 한다.
+    <em>연출은 픽션이어도 숫자는 픽션이면 안 된다.</em></p>
+    <p style="margin-bottom:0">금지: "광고 시청", "무료 보상 받기", "지금 받지 않으면 사라집니다", 카운트다운 타이머, 붉은 배경, 흔들리는 버튼, 자동 팝업, 닫기 버튼 숨김·지연.
+    광고 버튼은 항상 "다시 모험하기"보다 작거나 같게 — 리트라이가 언제나 1순위 동선이다.</p>
+  </div>
+
+  <h3>3-5. 유료 상품 — 무엇을, 얼마에</h3>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>상품</th><th class="num">가격</th><th>포함물</th><th>성격</th></tr></thead>
+    <tbody>
+      <tr><td>봄 산책 꾸러미</td><td class="num">₩2,900</td><td>확정 코스메틱 3종</td><td rowspan="3">MAU에 선형.<br><strong>노출면에 100% 종속</strong></td></tr>
+      <tr><td>창가 오후 꾸러미</td><td class="num">₩5,900</td><td>확정 코스메틱 4종</td></tr>
+      <tr><td>별밤 꾸러미</td><td class="num">₩12,900</td><td>확정 코스메틱 5종 + 시즌 세트</td></tr>
+      <tr><td>입주권 라이트</td><td class="num">₩9,900</td><td>캐릭터 제작 1회(15프레임) + 전용 놀이터 URL + 착장 1종 + 재생성 1회 · SLA 14일</td><td rowspan="3"><strong>운영 시간에 선형</strong>(캡).<br>게이트 밖. 건당 마진 41%</td></tr>
+      <tr><td>입주권 디럭스</td><td class="num">₩19,900</td><td>라이트 + 48시간 우선 검수 + 재생성 2회 + 착장 3종 + 스티커 12장</td></tr>
+      <tr><td>마을 후원권 (연간)</td><td class="num">₩29,000</td><td>디럭스 + 1년치 계절 팩 4종 + 놀이터 후원자 배지</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>무료 놀이터 — 이 설계의 숨은 핵심</h4>
+
+  <p>
+    코스메틱은 <strong>노출면이 성숙해야</strong> 팔린다. 그런데 놀이터가 유료 입주권 뒤에만 있으면
+    노출면 소유자가 MAU의 1% 미만이 되어 <strong>상점 자체가 안 팔린다.</strong>
+  </p>
+
+  <p>
+    해법은 기본 캐릭터 중 하나를 골라 이름만 붙이면 <strong>누구나 무료로 놀이터 URL을 발급</strong>받게 하는 것이다.
+    원가는 <strong>₩0</strong>이다(생성 API 미호출, slug + 닉네임 + 기록 + 착용 상태만 저장).
+    코스메틱 구매 후보군이 MAU의 1% → <strong>15~25%</strong>로 확장되고,
+    무료 놀이터 홈의 "이 자리를 우리 고양이로 바꾸기"가 입주권 퍼널의 상단이 된다.
+  </p>
+
+  <h3>3-6. 유입·측정 — 세는 눈부터 붙인다</h3>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>항목</th><th>결정</th><th>근거</th></tr></thead>
+    <tbody>
+      <tr><td>측정 도구</td><td>자체 비콘 <code>/api/ev</code> <strong>1개</strong> + Supabase Postgres, 이벤트 14종</td><td>GA4는 +45~50KB — 5MB 페이로드 목표와 정면 충돌. 자체 비콘은 +1.2KB</td></tr>
+      <tr><td>Vercel 함수 슬롯</td><td><code>/api/ev</code> 하나에 wallet·pay 라우팅 합류</td><td>배포 10 / 한도 12. 각 문서가 1개씩 요청하면 16개가 되어 배포 불가</td></tr>
+      <tr><td>이벤트 보존</td><td>월 파티션 + 90일 초과 삭제 잡을 <strong>처음부터</strong> 탑재</td><td>Supabase 무료 500MB는 행당 400~700B 실측 기준 30~60일분</td></tr>
+      <tr><td>어트리뷰션</td><td><code>from=share</code>를 <em>읽는</em> 코드 3줄</td><td>이미 붙여 보내고 있는데 읽지 않는다</td></tr>
+      <tr><td>추천 보상</td><td>양방향 — 초대자 25 / 피초대자 20 + "구경만 하고 간 친구 N명" 카운터</td><td>바이블: 추천은 양쪽 모두에게</td></tr>
+      <tr><td>PWA 배너</td><td>신기록 직후·3판 후로 이동 + 캣룸 노출 + 설치 보상 50</td><td>현재는 <strong>게임을 해보지도 않은 사람에게</strong> 2.6초에 뜨고, 애착이 가장 높은 캣룸에서는 안 뜬다</td></tr>
+      <tr><td>웹푸시</td><td><strong>기각</strong> — 재소환은 다음 방문 시 홈 수확 하나뿐임을 문서에 명시해 기대치를 낮춘다</td><td>iOS는 설치 PWA 한정, 커버리지 30% 미만</td></tr>
+      <tr><td>유료 UA</td><td>NPPV 음수인 동안 <strong>전면 보류</strong>. 원가 ₩0인 자체 클립만 예외</td><td>바이블: 초기에는 LTV가 아니라 설치당 순이익으로 판단</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<!-- ================= 새 화면 ================= -->
+<section id="screens">
+  <h2><span class="num">4</span>새 화면 — 재설계가 실제로 어떻게 보이는가</h2>
+
+  <p>
+    아래 목업은 전부 <strong>codex <code>image_gen</code></strong>으로 생성했다.
+    실제 게임 스크린샷 2장(홈 화면, 플레이 화면)을 스타일 레퍼런스로 넣어
+    현재 아트 톤·팔레트·UI 문법을 그대로 유지하도록 했고, 카피와 숫자는 이 리포트의 정본 값을 그대로 썼다.
+  </p>
+
+  <h3>4-0. 현재 화면 — 비교 기준</h3>
+
+  <div class="shots">
+    <figure><img src="img/cur-01-home.jpg" alt="현재 홈 화면" loading="lazy"><figcaption>홈 — 캐릭터 선택과 최고 기록</figcaption></figure>
+    <figure><img src="img/cur-03-play-mid.jpg" alt="현재 플레이 화면" loading="lazy"><figcaption>플레이 — 먹구름 압박 구간</figcaption></figure>
+    <figure><img src="img/cur-04-result.jpg" alt="현재 결과 화면" loading="lazy"><figcaption>결과 — <strong>수익화 접점이 하나도 없다</strong></figcaption></figure>
+  </div>
+
+  <div class="call call-warn">
+    <p class="t">현재 결과 화면에 없는 것</p>
+    <p>이번 판에 얻은 간식이 <strong>표시되지 않는다.</strong> 이어하기 버튼은 <strong>렌더되지 않는다.</strong>
+    간식으로 살 수 있는 것이 <strong>0개</strong>다. 다음에 올 이유는 "최고 기록까지 N층!" 한 줄이 전부다.
+    F2P 게임에서 가장 값비싼 화면이 지금은 순수한 종착점이다.</p>
+  </div>
+
+  <h3>4-1. 결정 지점 — 이어하기 이중문</h3>
+
+  <div class="ba">
+    <div class="before">
+      <p class="lbl">Before</p>
+      <figure><img src="img/cur-04-result.jpg" alt="현재 결과 화면" loading="lazy"><figcaption>317층인데 이어하기 버튼이 없다. 300층 게이트를 넘겼는데도 광고 유닛이 비어 있어 렌더되지 않는다.</figcaption></figure>
+    </div>
+    <div class="after">
+      <p class="lbl">After</p>
+      <figure><img src="img/gen-s1-result-revive.jpg" alt="재설계된 결과 화면" loading="lazy"><figcaption>광고 문과 간식 문이 <strong>나란히</strong> 열린다. 광고를 켜도 간식 문이 닫히지 않는다.</figcaption></figure>
+    </div>
+  </div>
+
+  <p>
+    두 버튼의 크기가 같고, 그 아래 "다시 모험하기"가 <strong>더 크다</strong>.
+    리트라이가 언제나 1순위 동선이라는 규칙이 레이아웃으로 표현된 것이다.
+    카피는 <em>"아직 꿈이 안 깼어요 / 구름이 물러가는 동안 317층에서 다시 시작해요"</em> — 손실 보전 프레이밍이되 압박은 없다.
+  </p>
+
+  <h3>4-2. B지면 — 놓친 간식 줍기</h3>
+
+  <figure><img src="img/gen-s2-fallen-treats.jpg" alt="놓친 간식 광고 오퍼" loading="lazy">
+  <figcaption>이 계획에서 가장 중요한 광고 지면. <strong>게이트가 없고</strong> 런의 85%에서 발동한다.
+  닫기 버튼이 즉시 보이고, "괜찮아요" 링크가 항상 있다.</figcaption></figure>
+
+  <h3>4-3. 오늘의 진열대 — 간식의 유일한 고유 용도</h3>
+
+  <figure><img src="img/gen-s4-shop-today.jpg" alt="오늘의 진열대 상점" loading="lazy">
+  <figcaption>3등급 220 / 600 / 1,600. 매일 3슬롯만 열리고 <strong>하루 1개만</strong> 살 수 있다 —
+  이것이 확률형 없이 저울질과 아쉬움을 만드는 장치다. 존 해금 리본이 기존 존 비트마스크를 재사용한다.</figcaption></figure>
+
+  <h3>4-4. 판이 끝나고 남는 것 — 캣룸</h3>
+
+  <div class="shots">
+    <figure><img src="img/gen-s3-catroom-deco.jpg" alt="캣룸 꾸미기" loading="lazy"><figcaption>배치 슬롯과 보유 아이템 서랍. 축은 이것 하나뿐이다.</figcaption></figure>
+    <figure><img src="img/gen-s6-playground-real.jpg" alt="놀이터 실데이터" loading="lazy"><figcaption>하드코딩된 501·26·118이 <strong>실데이터</strong>로 바뀐 상태. 방문 기록이 진짜다.</figcaption></figure>
+  </div>
+
+  <h3>4-5. 배웅하기 — 데일리와 낮잠</h3>
+
+  <figure><img src="img/gen-s5-daily-nap.jpg" alt="데일리 출석과 낮잠 배웅" loading="lazy">
+  <figcaption>발도장 7칸과 낮잠 배웅. <strong>플레이를 막지 않는다</strong> — 나가는 사람에게만 말을 건다.
+  "3시간 뒤에 간식 25개를 물고 올게요"가 웹게임에 없던 재소환 트리거다.</figcaption></figure>
+
+  <h3>4-6. 유료 상품</h3>
+
+  <div class="shots">
+    <figure><img src="img/gen-s7-invite-products.jpg" alt="입주권 상품 페이지" loading="lazy"><figcaption>입주권 3단. before/after 히어로가 시각적 주인공이고, SLA와 남은 자리가 명시된다.</figcaption></figure>
+    <figure><img src="img/gen-s8-cosmetic-packs.jpg" alt="확정 코스메틱 팩" loading="lazy"><figcaption>확정 코스메틱 팩 3단. <strong>내용물을 전부 보여준다</strong> — "확률 뽑기가 아니에요".</figcaption></figure>
+  </div>
+
+  <h3>4-7. 무료 놀이터와 FTUE</h3>
+
+  <div class="shots">
+    <figure><img src="img/gen-s9-free-playground.jpg" alt="무료 놀이터 발급" loading="lazy"><figcaption>원가 ₩0. 코스메틱 구매 후보군을 MAU 1% → 15~25%로 넓히는 장치.</figcaption></figure>
+    <figure><img src="img/gen-s10-ftue.jpg" alt="첫 플레이 화면" loading="lazy"><figcaption>손가락이 <strong>다음 계단과 같은 쪽</strong>을 가리킨다. 현재는 89.4%의 런에서 반대를 가리킨다.</figcaption></figure>
+  </div>
+
+  <h3>4-8. 공유 카드</h3>
+
+  <figure><img src="img/gen-s11-og-card.jpg" alt="공유 OG 카드" loading="lazy">
+  <figcaption>카카오톡 피드에 그대로 들어가는 2:1 카드. 고양이가 주인공이고 층수가 두 번째다.
+  <strong>착장(딸기 리본)이 여기 보이는 것</strong>이 코스메틱이 팔리는 이유다 — 규칙 B.</figcaption></figure>
+</section>
+
+<!-- ================= 로드맵 ================= -->
+<section id="roadmap">
+  <h2><span class="num">5</span>로드맵 — 공수와 통과 게이트</h2>
+
+  <p>
+    순서는 <strong>배송 → 계측 → 결정 지점 → 살 것 → 결제</strong>다.
+    각 단계에는 <strong>못 넘으면 다음 단계를 시작하지 않는 게이트</strong>가 붙는다.
+  </p>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>단계</th><th class="num">기간</th><th class="num">공수</th><th>산출물</th><th>통과 게이트</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>P1</strong><br>배송·계측·행정</td><td class="num">0~4주</td><td class="num">19.5일</td>
+        <td>배포 재개 · 페이로드 41MB→5MB · 계측 가동 · 조작 데이터 제거 · FTUE 수정 · <strong>행정 접수</strong></td>
+        <td><strong>게이트 0(법적 자격)</strong> — 등급분류·사업자등록·통신판매업 신고 접수 완료</td>
+      </tr>
+      <tr>
+        <td><strong>P2</strong><br>감촉·결정 지점·광고</td><td class="num">4~10주</td><td class="num">29.5일</td>
+        <td>감촉 개선 · 결정 지점 100% · 배웅 4중 · 광고 5지면 · <strong>첫 1원(수동 입주권)</strong></td>
+        <td><strong>게이트 A/B</strong> — PWA 코호트 D1 40%/D7 10%, 또는 전체 방문자 D1 25%/D7 8%. <strong>4주 관측 후 판정</strong></td>
+      </tr>
+      <tr>
+        <td><strong>P3a</strong><br>경제·상점·결제</td><td class="num">10~18주</td><td class="num">35.1일</td>
+        <td>서버 지갑 · 상점 24종 · 웹 결제 · 확정 코스메틱 팩</td>
+        <td>게이트 B 통과 + 실측 eCPM ≥ $1.8</td>
+      </tr>
+      <tr>
+        <td><strong>P3b</strong><br>놀이터·소셜·유입</td><td class="num">18~28주</td><td class="num">34.7일</td>
+        <td>무료 놀이터 · 실데이터 발자국 · 공유 보상 · 크리에이터 · 입주권 자동화</td>
+        <td>게이트 C — 상품군별 차등</td>
+      </tr>
+      <tr><td colspan="2"><strong>합계</strong></td><td class="num"><strong>118.8일</strong></td><td colspan="2">28주 ≈ 6.5개월 · 주 평균 4.2일</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="call call-warn">
+    <p class="t">원안이 놓쳤던 것 — 게이트가 발동할 수 없는 구조</p>
+    <p>초안에서는 <strong>게이트를 정의하는 작업(0.5일)과 그 게이트를 통과해야 할 광고 개통(2일)이 같은 페이즈에 있었다.</strong>
+    게이트는 관측 기간이 필요하므로 이 배치에서는 결코 발동하지 않는다.
+    <strong>P1 계측 → 4주 관측 → P2 광고</strong>로 페이즈를 분리했다.</p>
+  </div>
+
+  <h3>상시 운영 예산 — 개발 시간과 경쟁하는 것</h3>
+
+  <p>
+    6개 설계문서 중 어느 것도 이것을 합산하지 않았다. 합산해 보니 원안의 요구는 <strong>주 20.3시간</strong>으로
+    1인팀 주 32시간의 63%였고, 남는 개발시간으로 백로그를 소화하면 2.2년이 걸렸다.
+    <strong>이 항목 하나가 계획 전체의 완주 가능성을 깬다.</strong>
+  </p>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>항목</th><th class="num">주당</th><th>상한 규칙</th></tr></thead>
+    <tbody>
+      <tr><td>입주권 검수</td><td class="num">2.5~3.75h</td><td>주간 총 검수 상한 <strong>20건 단일 예산</strong>(입주권 15 + 크리에이터 2 + 버퍼 3)</td></tr>
+      <tr><td>크리에이터 대응</td><td class="num">1.2h</td><td>위 예산 안 (월 4명)</td></tr>
+      <tr><td>상점 신규 공급</td><td class="num">0.5h</td><td><strong>월 8종 요구는 기각</strong> — 초기 카탈로그 24종 확대가 러닝머신보다 싸다. 월 2종</td></tr>
+      <tr><td>클립 제작</td><td class="num">1.3h</td><td>Playwright 자동 녹화 재사용 (12편/4주)</td></tr>
+      <tr><td>CS</td><td class="num">2h</td><td></td></tr>
+      <tr><td>주 1회 금요일 판정</td><td class="num">1h</td><td><strong>지표 판정은 금요일에만.</strong> 그 사이에 숫자를 보고 기준을 흔들지 않는다</td></tr>
+      <tr><td><strong>합계</strong></td><td class="num"><strong>≈8.5h</strong></td><td>주 32h의 27% → <strong>개발 가용 4.2일/주 확보</strong> ✓</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p style="font-size:14.5px;color:var(--ink-2)">
+    원안 대비 절감: 6개 문서 합계 185.8 사람-일 → <strong>118.8</strong>.
+    회수 67일의 내역은 중복 제거(계측 4중 −8.5 · 상점 3중 −10.5 · 이어하기 3중 −4.0 · 데일리 2중 −5.0 · 발자국 2중 −4.0 · 시즌 3중 −4.5 · 낮잠 2중 −3.5),
+    기각 12건 −22.0, 축소 8건 −9.0. 반대로 누락 비용 <strong>+14.0</strong>을 추가 계상했다
+    (상점 아트 5.5 · Postgres 프로비저닝 1.5 · A/B 버케팅 1.0 · 행정·법무 +5.5 · 모더레이션 0.5).
+  </p>
+</section>
+
+<!-- ================= 수치 모델 ================= -->
+<section id="model">
+  <h2><span class="num">6</span>수치 모델</h2>
+
+  <div class="call call-src">
+    <p class="t">이 표를 읽는 방법</p>
+    <p>아래는 <strong>가정 위에 세운 추정</strong>이지 예측이 아니다. 모든 가정을 명시했으니,
+    가정이 틀리면 결론도 틀린다. 특히 eCPM·fill·전환율은 <strong>실측 전까지는 전부 가설</strong>이고,
+    그래서 §7에 "무엇이 관측되면 멈추는가"를 수치로 못박아 두었다.</p>
+  </div>
+
+  <h3>6-1. 핵심 가정</h3>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>변수</th><th class="num">값</th><th>근거</th></tr></thead>
+    <tbody>
+      <tr><td>MAU / DAU</td><td class="num">3.2</td><td>웹 캐주얼 저고착</td></tr>
+      <tr><td>광고 시청 / DAU / 일</td><td class="num">3.51회</td><td>5지면 역산 × fill 0.88</td></tr>
+      <tr><td>웹 rewarded eCPM</td><td class="num">$3.2</td><td>계획용. 상단 $5.0 / <strong>손익분기 $1.8</strong>. 원안 6개 문서가 $3.5~$6로 제각각이었던 것을 하한 앵커로 단일화</td></tr>
+      <tr><td>fill rate (KR 웹)</td><td class="num">0.88</td><td>카톡 인앱브라우저 비중 30~40% 반영. <strong>실측 &lt;0.5면 광고 전면 보류</strong></td></tr>
+      <tr><td>코스메틱 전환율</td><td class="num">MAU 0.45%</td><td>앱 IAP 1.5~2% → 웹 PG 마찰 + 최소단가 2,900원 반영</td></tr>
+      <tr><td>코스메틱 ARPPU</td><td class="num">₩6,200</td><td>2,900:5,900:12,900 = 5:3:2, 재구매 1.07</td></tr>
+      <tr><td>입주권 폼 진입 → 결제</td><td class="num">MAU 1.2% → 45%</td><td>평균 단가 ₩14,200</td></tr>
+      <tr><td>입주권 주간 캡</td><td class="num">15건 → 40건</td><td>수동 → 자동화 후. <strong>운영 상한이 곧 매출 상한</strong></td></tr>
+      <tr><td>페이로드</td><td class="num">첫 5.0MB / 재방문 0.4MB</td><td>현행 41MB / 20MB</td></tr>
+      <tr><td>고정비</td><td class="num">₩28,000/월</td><td>Vercel Pro $20 — <strong>Hobby는 상업 이용 금지</strong>라 광고·결제를 켜는 순간 확정</td></tr>
+      <tr><td>PG 수수료 / 환불 충당</td><td class="num">3.3% / 3%</td><td>PortOne 가정치. 계약 시 실사 필요</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>6-2. 월 매출 · 원가 · 순이익</h3>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>항목</th><th class="num">DAU 500</th><th class="num">DAU 3,000</th><th class="num">DAU 20,000<br><span style="font-weight:400">(수동 캡)</span></th><th class="num">DAU 20,000<br><span style="font-weight:400">(자동화 후)</span></th></tr></thead>
+    <tbody>
+      <tr><td>MAU</td><td class="num">1,600</td><td class="num">9,600</td><td class="num">64,000</td><td class="num">64,000</td></tr>
+      <tr><td>광고 (5지면 보상형)</td><td class="num">₩235,872</td><td class="num">₩1,415,232</td><td class="num">₩9,434,880</td><td class="num">₩9,434,880</td></tr>
+      <tr><td>코스메틱 팩</td><td class="num">₩44,640</td><td class="num">₩267,840</td><td class="num">₩1,785,600</td><td class="num">₩1,785,600</td></tr>
+      <tr><td>입주권</td><td class="num">₩122,688<br><span style="font-size:12px;color:var(--ink-3)">8.6건</span></td><td class="num">₩736,128<br><span style="font-size:12px;color:var(--ink-3)">51.8건</span></td><td class="num">₩923,000<br><span style="font-size:12px;color:var(--pink)">캡 65건</span></td><td class="num">₩2,456,600<br><span style="font-size:12px;color:var(--ink-3)">캡 173건</span></td></tr>
+      <tr><td><strong>총매출</strong></td><td class="num"><strong>₩403,200</strong></td><td class="num"><strong>₩2,419,200</strong></td><td class="num"><strong>₩12,143,480</strong></td><td class="num"><strong>₩13,677,080</strong></td></tr>
+      <tr><td>원가 합계<br><span style="font-size:12px;color:var(--ink-3)">CDN·고정비·생성·PG·환불충당</span></td><td class="num">−₩49,562</td><td class="num">−₩157,583</td><td class="num">−₩393,372</td><td class="num">−₩585,245</td></tr>
+      <tr><td><strong>월 순이익</strong></td><td class="num"><strong style="color:var(--sage)">₩353,638</strong></td><td class="num"><strong style="color:var(--sage)">₩2,261,617</strong></td><td class="num"><strong style="color:var(--sage)">₩11,750,108</strong></td><td class="num"><strong style="color:var(--sage)">₩13,091,835</strong></td></tr>
+      <tr><td>(참고) <strong>현재 상태</strong></td><td class="num" style="color:var(--pink)">−₩189,000</td><td class="num" style="color:var(--pink)">−₩1,134,000</td><td class="num" style="color:var(--pink)">−₩7,560,000</td><td class="num">—</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p style="font-size:14.5px;color:var(--ink-2)">
+    현재 상태 행 = 매출 0 + CDN ₩378/DAU/월(20MB × 3세션 × 30일).
+    즉 <strong>지금은 DAU가 늘수록 손실이 정확히 비례해서 커진다.</strong>
+  </p>
+
+  <h3>6-3. 세 가지 구조적 발견</h3>
+
+  <ol class="steps">
+    <li>
+      <h4>페이로드가 광고 사업의 존폐를 가른다</h4>
+      <p>20MB 상태에서는 광고 순마진이 <strong>−₩0.35/DAU/일</strong>이라 어느 DAU에서도 적자다.
+      5MB 상태에서는 <strong>+₩15.49</strong>. 4.7 사람-일이 DAU 3,000에서 월 ₩1,113,000의 P&amp;L 반전을 만든다.</p>
+    </li>
+    <li>
+      <h4>운영 상한이 곧 매출 상한이다</h4>
+      <p>DAU 20,000에서 입주권 수요는 월 345.6건인데 수동 캡은 65건 —
+      <strong>수요의 81%를 버린다</strong>(월 ₩3,981,000 기회손실).
+      자동 모더레이션 6일이 그 상한을 주 40건으로 올린다.
+      <strong>1인팀에서 자동화는 사치가 아니라 매출 항목이다.</strong></p>
+    </li>
+    <li>
+      <h4>첫 흑자를 만드는 것은 광고가 아니라 8.6건의 수제 판매다</h4>
+      <p>DAU 500에서도 흑자다 — 단 페이로드 수술과 입주권 개통이 <em>둘 다</em> 있을 때만.
+      광고만 켠 상태는 어느 DAU에서도 흑자가 아니었고, 입주권을 뺀 DAU 500은 월 ₩252,000이다.</p>
+    </li>
+  </ol>
+
+  <h3>6-4. 민감도</h3>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>eCPM (DAU 3,000)</th><th class="num">월 광고 매출</th><th>판정</th></tr></thead>
+    <tbody>
+      <tr><td>$0.9 (fill 0.5 × $1.8)</td><td class="num">₩398,034</td><td><strong>전면 보류 → 유료 라인 우선</strong></td></tr>
+      <tr><td>$1.8 (손익분기)</td><td class="num">₩796,068</td><td>광고를 켤 최소 조건. 미달이면 <strong>끈다</strong></td></tr>
+      <tr><td>$3.2 (계획)</td><td class="num">₩1,415,232</td><td>기준 시나리오</td></tr>
+      <tr><td>$5.0 (상단)</td><td class="num">₩2,211,300</td><td>개인화 정상 작동 + 게임 카테고리 프리미엄</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>
+    "광고만으로 월 300만원"에 필요한 DAU는 eCPM $3.2 기준 <strong>6,360명</strong>이다.
+    마케팅 예산 0 + 오가닉 숏폼 가설로는 가정이 필요한 규모이므로,
+    <strong>광고는 주축이 아니라 "먼저 켜서 실측 eCPM을 얻고 코스메틱의 전제를 만드는 라인"으로 취급한다.</strong>
+  </p>
+</section>
+
+<!-- ================= 리스크 ================= -->
+<section id="risk">
+  <h2><span class="num">7</span>리스크와 중단 기준</h2>
+
+  <p>계획을 세우는 것보다 <strong>언제 멈출지를 미리 정하는 것</strong>이 어렵다. 아래는 착수 전에 서명해야 할 목록이다.</p>
+
+  <h3>7-1. 관측 즉시 전면 동결</h3>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>신호</th><th class="num">임계</th><th>즉시 할 일</th></tr></thead>
+    <tbody>
+      <tr><td>법적 자격 미충족 상태에서 유료·광고가 켜져 있다</td><td class="num">즉시</td><td><strong>당일 롤백.</strong> 지표가 아니라 불가역 리스크다</td></tr>
+      <tr><td>D1 (전체 방문자)</td><td class="num">&lt; 15%</td><td>수익화·콘텐츠 <strong>전면 동결</strong>, 감촉·온보딩으로 복귀</td></tr>
+      <tr><td>랜딩→첫 입력 &lt;45% <strong>AND</strong> 부트 p90 &gt;6s</td><td class="num">동시 충족</td><td><strong>게임 문제가 아니라 배송 문제.</strong> 페이로드 외 전 작업 중단</td></tr>
+      <tr><td>광고 시청자 vs 비시청자 <strong>D1 격차</strong></td><td class="num">&gt; 3%p 악화</td><td>지면 상한 즉시 하향 → 지면 1개씩 삭제. <strong>이 지표가 모든 것에 우선한다</strong></td></tr>
+      <tr><td>실측 eCPM 또는 fill</td><td class="num">&lt; $1.8 또는 &lt; 0.5</td><td><strong>광고를 끈다.</strong> 축소가 아니라 전면 보류. 켤수록 손해다</td></tr>
+      <tr><td>NPPV (롤링 7일)</td><td class="num">&lt; −₩3</td><td>유입 확대 활동 전면 보류. 원가 ₩0인 자체 클립만 예외</td></tr>
+      <tr><td>사람이 직접 10판 연속 플레이 후 "침해적이었다"</td><td class="num">예 하나라도</td><td><strong>지면 1개 삭제 후 재테스트.</strong> 지면 추가 때마다 반복</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>7-2. 구조적 리스크</h3>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>리스크</th><th class="num">크기</th><th>완화</th></tr></thead>
+    <tbody>
+      <tr><td>행정 리드타임 6~10주가 P2 일정을 통째로 민다</td><td class="num"><span class="b b-miss">높음</span></td><td>개발이 아니라 <strong>대기 시간</strong>이므로 P1 0일차 병렬 착수. 첫 매출은 외부 마켓을 써서 PG 계약 리드타임을 우회</td></tr>
+      <tr><td>Vercel 함수 슬롯 포화 (배포 10 / 한도 12)</td><td class="num"><span class="b b-miss">높음</span></td><td><code>/api/ev</code> 하나에 wallet·pay 합류 + Pro 전환 + 생성 백엔드는 dev 프로젝트로 분리</td></tr>
+      <tr><td>1인팀 상시 운영이 개발을 잠식</td><td class="num"><span class="b b-miss">높음</span></td><td>주간 총 검수 상한 20건 단일 예산. <strong>캡 준수가 생존 조건</strong>이며 개발이 멈추면 계획 전체가 멈춘다</td></tr>
+      <tr><td>관계형 DB가 없다 (Blob + Storage 버킷뿐)</td><td class="num"><span class="b b-part">중</span></td><td>Postgres 프로비저닝 1.5일 명시 계상. Blob JSON append는 ETag CAS 경합으로 불가능</td></tr>
+      <tr><td>리더보드 서버 검증 0 (상한 1e7만)</td><td class="num"><span class="b b-part">중</span></td><td>주간 보상은 <strong>재화가 아니라 비양도 배지만</strong> + 제출 빈도 제한 + <code>revives&gt;0</code> 제출 금지 + <strong>랭킹 연동 유료 상품 전면 금지</strong></td></tr>
+      <tr><td>입주권 자동 모더레이션 부재</td><td class="num"><span class="b b-part">중</span></td><td>수동 구간은 100% 사람 검수(캡 15건이 그래서 필요). 자동화의 하드 선행 조건으로 얼굴 검출·NSFW 필터</td></tr>
+      <tr><td><strong>기준의 사후 하향 조정</strong></td><td class="num"><span class="b b-miss">이 계획의 유일한 실패 모드</span></td><td>게이트 문서에 작성일·커밋 해시 서명, 변경은 <strong>append-only</strong>로 사유·날짜 기록. 판정은 금요일 1회</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>7-3. 3개월 시점 자기 점검</h3>
+
+  <p>다음 5개 중 <strong>3개 이상이 "아니오"면 이 계획을 다시 쓴다.</strong></p>
+
+  <div class="call">
+    <ul style="margin-bottom:0">
+      <li><code>node scripts/audit-public.mjs</code>가 통과하고 첫 화면이 5MB 이하인가</li>
+      <li>대시보드 신호등 4칸의 숫자를 <em>지금</em> 말할 수 있는가 (D1 / 랜딩→첫입력 / 세션당 판 수 / NPPV)</li>
+      <li>결과 화면에서 간식으로 살 수 있는 것이 <strong>항상 2개 이상</strong> 보이는가</li>
+      <li><strong>매출 1원 이상이 실제로 들어왔는가</strong> (전환 0과 낮은 전환은 다른 문제다)</li>
+      <li>주간 개발 가용 시간이 <strong>4일 이상</strong> 남아 있는가</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================= 부록 ================= -->
+<section id="appendix">
+  <h2><span class="num">8</span>부록 — 바이블 원칙 대조표</h2>
+
+  <p>
+    바이블 49장에서 추출한 116개 원칙 중, 올라가냥에 직접 적용되는 항목의 현재 상태와 재설계 후를 대조한다.
+    전체 52행 중 주요 항목을 실었다.
+  </p>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>원칙</th><th>현재 상태 (실측)</th><th>재설계 후</th><th class="num">판정</th></tr></thead>
+    <tbody>
+      <tr><td>ACTION·REWARD·PROGRESS 세 칸</td><td>10 / 6 / <strong>2</strong></td><td>PROGRESS = 캣룸 물건 + 칭호 + 존 해금</td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>루프를 멈추는 장치</td><td>상한·에너지·데일리 전부 0 → 30일 잔액 5,841 발산</td><td>일일 총 650 하드캡 + 보유 9,999 + 오늘의 3판 배수 소멸</td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>Starbucks Test (2분 안에 진행을 남기고 나가기)</td><td>후반부 미달 — 남는 것이 정수 1개</td><td>오늘의 3판 <strong>1분 47초</strong> → 도장 3칸 완성</td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>Commuter Test (20분 줄 사람에게 할 일)</td><td>명백한 미달 — 모드 1개, 컬렉션 0</td><td>낮잠 수확 + 3판 + 미션 3슬롯 + 상점 저울질. <strong>20분 중 약 5분이 여전히 공란</strong></td><td class="num"><span class="b b-part">△</span></td></tr>
+      <tr><td>"쫓아내기"만 있고 "배웅하기"가 없다</td><td>배웅 장치 0건</td><td>낮잠 3시간 → 25개. <strong>플레이는 전혀 막지 않는다</strong></td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>온보딩 — 튜토리얼이 필요 없게</td><td>손가락이 <strong>89.4%</strong>의 런에서 틀린 버튼을 가리킴</td><td><code>nextMoveDir()</code> 연동 + 첫 런 <code>started</code> 지연. <strong>설명 화면은 추가하지 않는다</strong></td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>지금 쓸 수 있는 것이 화면에 보여야 한다</td><td>잔고가 z-index 7 &lt; overlay 20이라 <strong>홈·결과 양쪽에서 가려진다</strong></td><td>지갑 칩을 결과 패널 내부로 이동</td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>첫 벽과 첫 결제 유도 사이의 거리</td><td>벽 20~70층 / 유도 180~300층 → <strong>거리 무한대</strong></td><td>게이트 <code>max(25, best×0.50)</code> → 노출률 0% → 100%</td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>판이 끝난 뒤 남는 것을 <strong>정확히 하나만</strong></td><td>3개인데 어느 것도 무언가를 열지 않음</td><td>축 = 캣룸 물건 하나. 신규 키 3개 하드캡 + CI 검사</td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>메타의 효과가 판 안에서 보여야 한다</td><td>해당 없음 (메타 0)</td><td>3중 배선 — 판 시작 배경 / 프롭 덱 / OG 카드</td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>리더보드 범위는 좁힐수록 강하다</td><td>전체누적 단일. <strong>타임스탬프가 없어</strong> 집계 불가. 등록자 10명 미만</td><td>캐릭터별 주간 + 명예의 전당 2탭. <strong>탭 3개 상한</strong></td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>무료 우회로를 <strong>병렬로</strong></td><td><code>!adAvail</code> — 광고를 켜는 순간 간식 문이 영구히 닫힌다</td><td>배타 조건 제거 → 이중문 + 상태표 7행</td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>무료로 자주 들어오는 것을 노력의 보상으로 쓰지 마라</td><td>해당 없음</td><td><strong>기본 20개는 절대 광고 뒤에 두지 않는다</strong></td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>재화 잔고가 서버에 저장되는가</td><td>localStorage 단일 값. devtools 한 줄로 무한 간식</td><td><code>wallet</code> + <code>wallet_ledger</code>. <strong>결제보다 먼저 배포</strong></td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>스트릭에는 회복 경로가 있어야 한다</td><td>스트릭 0건</td><td>낮잠권 = 무료 <em>또는</em> 광고 <em>또는</em> 간식 60, 주 1회. <strong>죄책감 카피 금지</strong></td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>추천은 양쪽 모두에게</td><td><code>from=share</code>를 <strong>붙여 보내놓고 읽지 않는다</strong></td><td>어트리뷰션 3줄 + 양방향 보상 + "구경만 하고 간 친구 N명"</td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>재화 원장 네 칸</td><td>Source 10 / Sink 1(조건부 소멸) / 상한 없음 / 고유 용도 없음</td><td>간식(일 650·보유 9,999·용도=물건) + 발자국. <strong>프리미엄 재화 0종</strong></td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>지금 잔액으로 살 선택지가 둘 이상인가</td><td>0~1개</td><td>결과화면 3버튼 고정 — 잔액 50~269 구간에서 저울질 강제</td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>30일 잔액이 발산하는가</td><td><strong>5,841 단조 발산.</strong> Sink 0 &lt; Source</td><td>톱니 수렴. Sink 26,780 &gt; Source 23,100 (비 1.16)</td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>확률 공개는 한국 서비스의 법적 전제</td><td>확률형 0건</td><td><strong>전 구간 미도입 확정</strong> → 표시 의무 비대상</td><td class="num"><span class="b b-new">N/A</span></td></tr>
+      <tr><td>하위 5%의 경험으로 판정하라</td><td><code>rescueRocket</code>만 (잘 만든 부분)</td><td>일일 최저 보장 60 + 입주권 재생성/전액환불 바닥</td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>무엇을 파는지 한 단어로</td><td>답 없음 (수익 경로 0)</td><td><strong>자기표현</strong> — 규칙 A: 능력을 절대 팔지 않는다</td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>간격의 크기</td><td>간격 정의 자체가 없음</td><td>일반 220=2일 / 희귀 600=4일 / <strong>에픽 1,600=10일</strong></td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>코스메틱은 사회적 노출이 매출을 만든다</td><td>노출면 7개 중 6개가 <strong>이미 존재하나 데이터가 하드코딩</strong></td><td>P1 조작 데이터 제거 → P3b 실데이터 + 무료 놀이터로 소유자 1% → <strong>15~25%</strong></td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>"우회하는 시스템" 칸이 비어 있는가</td><td>지면 0개</td><td>5지면 전부 공란. <strong>로켓 지면은 "능력"이 적혀 기각</strong></td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>DAU당 시청 3~5회</td><td><strong>0회</strong></td><td><strong>3.51회.</strong> 일일 캡 분자에서 광고를 제외</td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>웹의 즉시 실행 우위</td><td>첫 방문 <strong>41MB</strong>, 부트 1.7~9초</td><td>≤5MB / TTFI ≤3.0s + <strong>CI 상한으로 회귀 차단</strong></td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>실패가 화나면 세션이 끝나고 웃기면 한 판 더</td><td>사망→재시작 3.35초, 실패 연출 중립</td><td>1.5초 + 리액션 2종. <strong>난이도 상수는 전면 동결</strong></td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>D1 40% / D7 10% 게이트</td><td><strong>측정 불가</strong></td><td>이중 게이트 A(PWA 코호트 40/10) / B(전체 25/8) + <strong>페이즈 분리</strong></td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>콘텐츠 러닝머신 부등식</td><td>해당 없음</td><td><strong>월 8종 요구 기각</strong> → 초기 24종 + 월 2종. 캐릭터 가챠 기각</td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>초기에는 설치당 순이익으로 판단</td><td><strong>NPPV −₩8.6</strong></td><td>수술 후 −₩1.1 → 광고 개통 후 <strong>+₩2.25</strong></td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>웹에서 붙잡아 고착적인 표면으로 옮긴다</td><td>PWA 배너가 <strong>게임을 해보지도 않은 사람에게</strong> 2.6초에 뜬다</td><td>신기록 직후·3판 후로 이동 + 캣룸 노출 + 설치 보상 50</td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>돈 받을 수 있는 것 중 일부러 무료로 둘 것</td><td>전부 무료 (수익 경로 0)</td><td>플레이·놀이터·공유·이어하기 광고 경로는 <strong>영구 무료 확정</strong></td><td class="num"><span class="b b-ok">✓</span></td></tr>
+      <tr><td>사용자 테스트 — 처음 보는 5명</td><td>미측정</td><td>하드 게이트에서 <strong>권고 체크로 강등</strong>. 1인팀 자기차단 게이트였다</td><td class="num"><span class="b b-part">△</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="call call-src">
+    <p class="t">정직하게 남기는 미달 2행</p>
+    <p><strong>Commuter Test △</strong> — 20분 시나리오 중 약 5분이 여전히 공란이다.
+    그 자리를 채우려던 "오늘의 계단"(8일)은 서버 점수 검증 0 + 리더보드 인구 10명 미만이라 개통 즉시 어뷰징되므로 기각했다.
+    재검토 조건은 <em>일일 활성 제출자 100명 이상 AND 서버측 검증 구현 완료</em>로 못박았다.</p>
+    <p style="margin-bottom:0"><strong>처음 보는 5명 △</strong> — 판정 규칙을 하드 게이트에서 권고 체크로 강등했다.
+    1인팀이 상시 테스터 5명을 모집해야 수익화를 진행할 수 있는 구조는 스스로를 막는 게이트였다.
+    대신 <code>run_end.cause</code> 분포로 사후 검증한다.</p>
+  </div>
+
+  <h3>방법</h3>
+
+  <ul>
+    <li>바이블 49장(원문 번역 + 해석 + 사례 + 적용 체크리스트)을 6개 클러스터로 나눠 정독하고 <strong>설계원칙 116개</strong>를 추출했다. 각 원칙은 "좋은 말"이 아니라 판정 가능한 규칙으로 다시 썼다.</li>
+    <li>게임 코드를 5개 차원으로 나눠 <strong>읽기 전용 감사</strong>했다. 계단 생성기와 픽업 로직은 Node로 1:1 재현해 몬테카를로로 검증했다. 모든 주장에 <code>파일:행</code> 근거가 있다.</li>
+    <li>재설계안 72건을 6개 차원에서 병렬 설계한 뒤, <strong>3개 렌즈</strong>(1인팀 실행가능성 / F2P 원칙 정합성 / 한국 시장·법규·브랜드 톤)로 적대적 심사했다. 46건 채택, 26건 탈락.</li>
+    <li>화면 목업은 실제 게임 스크린샷을 스타일 레퍼런스로 codex <code>image_gen</code>에 넣어 생성했다.</li>
+  </ul>
+
+  <div class="call call-warn">
+    <p class="t">이 리포트의 한계</p>
+    <p>eCPM·fill rate·전환율·ARPPU·PG 수수료는 <strong>전부 가정치</strong>다. 실측 데이터가 0이므로 검증할 방법이 없었고,
+    그래서 §7에 "무엇이 관측되면 멈추는가"를 수치로 못박았다.
+    법규 항목은 퍼블리싱 실무 관점의 리스크 진단이지 변호사 자문이 아니다.
+    유료 개통 전 한국 게임·전자상거래 변호사 1회 검토는 비용이 아니라 전제다.</p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>프레임워크: <a href="https://oysterlab.github.io/f2p-design-bible/">모바일 F2P 게임 디자인 바이블</a> — 5부 49장, A5 기준 565쪽</p>
+    <p>대상 제품: <a href="https://orunyang.app">올라가냥 (orunyang.app)</a> · 감사 기준 <code>main @ 08c048e</code> · 2026-08-13</p>
+  </div>
+</footer>
+
+</body>
+</html>
